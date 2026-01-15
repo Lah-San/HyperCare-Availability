@@ -4,7 +4,7 @@ import { useState, useEffect } from 'react';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
-import { format, addDays } from 'date-fns';
+import { format, addDays, isWeekend } from 'date-fns';
 import { driver } from 'driver.js';
 import 'driver.js/dist/driver.css';
 
@@ -27,27 +27,27 @@ interface Availability {
 const SHIFT_INFO = {
   AM: {
     label: 'AM Shift',
-    time: '8:00 AM - 1:00 PM',
+    time: '( 8AM - 1PM )',
     color: 'bg-blue-500 hover:bg-blue-600 text-white',
     badge: 'bg-blue-100 text-blue-800 border-blue-300',
   },
   PM: {
     label: 'PM Shift',
-    time: '12:30 PM - 6:30 PM',
+    time: '( 12:30PM - 6:30PM )',
     color: 'bg-orange-500 hover:bg-orange-600 text-white',
     badge: 'bg-orange-100 text-orange-800 border-orange-300',
   },
   FULL: {
-    label: 'Full Day',
-    time: '8:00 AM - 4:00 PM',
+    label: 'Full Day Shift',
+    time: '( 8AM - 4PM )',
     color: 'bg-green-600 hover:bg-green-700 text-white',
     badge: 'bg-green-100 text-green-800 border-green-300',
   },
 };
 
-// Date range: Feb 9 - March 16, 2026
-const START_DATE = new Date(2026, 1, 9); // Feb 9, 2026
-const END_DATE = new Date(2026, 2, 16); // March 16, 2026
+// Date range: Feb 23 - March 30, 2026 (Monday - Friday)
+const START_DATE = new Date(2026, 1, 23); // Feb 23, 2026
+const END_DATE = new Date(2026, 2, 30); // March 30, 2026
 
 export default function AvailabilityCalendar({
   userId,
@@ -106,7 +106,7 @@ export default function AvailabilityCalendar({
             element: '#calendar-section',
             popover: {
               title: 'Your Calendar 🗓️',
-              description: 'This shows all available dates from February 9 to March 16, 2026. Each week is displayed separately.',
+              description: 'This shows all available dates from 23 Feb to 30 March, 2026. Each week is displayed separately.',
               side: 'top',
               align: 'start',
             },
@@ -115,7 +115,7 @@ export default function AvailabilityCalendar({
             element: '.date-card',
             popover: {
               title: 'Select Your Shifts ✨',
-              description: 'Simply click on AM, PM, or FULL for any day to set your availability. Click again to remove it. It\'s that simple!',
+              description: 'Select a shift (AM, PM, or FULL) for any day (e.g., Monday). This selection will automatically apply to EVERY Monday from Feb 23 to Mar 30.',
               side: 'top',
               align: 'start',
             },
@@ -173,14 +173,24 @@ export default function AvailabilityCalendar({
   };
 
   const toggleShift = (date: Date, shift: ShiftType) => {
-    const dateStr = format(date, 'yyyy-MM-dd');
     const newAvailability = { ...availability };
+    const clickedDayOfWeek = date.getDay(); // 0-6 (Sun-Sat)
     
-    if (newAvailability[dateStr] === shift) {
-      delete newAvailability[dateStr];
-    } else {
-      newAvailability[dateStr] = shift!;
-    }
+    // Check if we are removing based on the clicked date's current state
+    const clickedDateStr = format(date, 'yyyy-MM-dd');
+    const isRemoving = newAvailability[clickedDateStr] === shift;
+
+    // Apply to ALL dates in the range that have the SAME day of the week
+    allDates.forEach((d) => {
+        if (d.getDay() === clickedDayOfWeek) {
+            const dStr = format(d, 'yyyy-MM-dd');
+            if (isRemoving) {
+                delete newAvailability[dStr];
+            } else {
+                newAvailability[dStr] = shift!;
+            }
+        }
+    });
     
     saveAvailability(newAvailability);
   };
@@ -190,7 +200,9 @@ export default function AvailabilityCalendar({
     let currentDate = new Date(START_DATE);
     
     while (currentDate <= END_DATE) {
-      dates.push(new Date(currentDate));
+      if (!isWeekend(currentDate)) {
+        dates.push(new Date(currentDate));
+      }
       currentDate = addDays(currentDate, 1);
     }
     
@@ -198,16 +210,10 @@ export default function AvailabilityCalendar({
   };
 
   const allDates = generateDates();
-  const weeks: Date[][] = [];
-  let currentWeek: Date[] = [];
-
-  allDates.forEach((date, index) => {
-    currentWeek.push(date);
-    if (currentWeek.length === 7 || index === allDates.length - 1) {
-      weeks.push([...currentWeek]);
-      currentWeek = [];
-    }
-  });
+  
+  // We only display the FIRST week as the "Master" template
+  // This corresponds to Feb 23 - Feb 27
+  const displayWeek = allDates.slice(0, 5);
 
   return (
     <div className="min-h-screen bg-gradient-to-br from-blue-50 via-white to-green-50 p-4 md:p-8">
@@ -221,7 +227,7 @@ export default function AvailabilityCalendar({
                   Welcome, {firstName} {lastName}!
                 </CardTitle>
                 <CardDescription className="text-base mt-2">
-                  Select your availability from February 9 to March 16, 2026
+                  Set your recurring weekly availability for February 23 to March 30, 2026
                 </CardDescription>
               </div>
               <Button variant="outline" onClick={onLogout}>
@@ -237,13 +243,13 @@ export default function AvailabilityCalendar({
             <CardTitle className="text-xl">Shift Types</CardTitle>
           </CardHeader>
           <CardContent>
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
               {Object.entries(SHIFT_INFO).map(([key, info]) => (
-                <div key={key} className="flex items-center gap-3 p-3 bg-gray-50 rounded-lg">
-                  <div className={`w-6 h-6 rounded ${info.color.split(' ')[0]}`} />
-                  <div>
-                    <div className="font-semibold">{info.label}</div>
-                    <div className="text-sm text-gray-600">{info.time}</div>
+                <div key={key} className="flex flex-col items-center justify-center p-4 bg-gray-50 rounded-xl border border-gray-100 hover:shadow-md transition-shadow">
+                  <div className={`w-12 h-2 rounded-full mb-3 ${info.color.split(' ')[0]}`} />
+                  <div className="text-center">
+                    <div className="font-bold text-lg text-gray-800">{info.label}</div>
+                    <div className="text-sm font-medium text-gray-500 mt-1">{info.time}</div>
                   </div>
                 </div>
               ))}
@@ -253,7 +259,7 @@ export default function AvailabilityCalendar({
 
         {/* Smart Availability Info */}
         <div className="flex gap-4 flex-wrap" id="smart-info">
-     <Badge variant="outline" className="bg-white border-red-200 text-red-600 px-3 py-1">
+             <Badge variant="outline" className="bg-white border-red-200 text-red-600 px-3 py-1">
                  🔴 Needed: Shifts with &lt; 7 staff
              </Badge>
              <Badge variant="outline" className="bg-white border-gray-200 text-gray-500 px-3 py-1">
@@ -266,18 +272,17 @@ export default function AvailabilityCalendar({
           <CardHeader>
             <CardTitle className="text-xl">Your Availability Calendar</CardTitle>
             <CardDescription>
-              Click on AM, PM, or FULL for each day to set your shift
+              Select your shifts below. Your selections will reoccur every week until March 30.
             </CardDescription>
           </CardHeader>
           <CardContent>
             <div className="space-y-6">
-              {weeks.map((week, weekIndex) => (
-                <div key={weekIndex} className="space-y-2">
+                <div className="space-y-2">
                   <div className="text-sm font-semibold text-gray-600">
-                    Week of {format(week[0], 'MMMM d, yyyy')}
+                    Master Schedule (Applied to Feb 23 - Mar 30)
                   </div>
-                  <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-7 gap-3">
-                    {week.map((date, dateIndex) => {
+                  <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-3">
+                    {displayWeek.map((date, dateIndex) => {
                       const dateStr = format(date, 'yyyy-MM-dd');
                       const shift = availability[dateStr];
                       const dayCounts = shiftCounts[dateStr] || { AM: 0, PM: 0, FULL: 0 };
@@ -285,16 +290,12 @@ export default function AvailabilityCalendar({
                       return (
                         <div
                           key={dateStr}
-                          className={`date-card border-2 rounded-lg p-4 transition-all ${
-                            weekIndex === 0 && dateIndex === 0 ? 'ring-2 ring-blue-400' : ''
-                          } border-gray-200 hover:shadow-md bg-white`}
+                          className="date-card border-2 rounded-lg p-4 transition-all border-gray-200 hover:shadow-md bg-white"
                         >
                           <div className="text-center mb-3">
-                            <div className="text-xs font-medium text-gray-600">
-                              {format(date, 'EEE')}
-                            </div>
-                            <div className="text-2xl font-bold">{format(date, 'd')}</div>
-                            <div className="text-xs text-gray-500">{format(date, 'MMM')}</div>
+                             <div className="text-lg font-bold text-gray-800">
+                               {format(date, 'EEEE')}
+                             </div>
                           </div>
                           
                           {shift && (
@@ -305,7 +306,7 @@ export default function AvailabilityCalendar({
                             </div>
                           )}
 
-                          <div className="flex flex-col gap-1.5">
+                          <div className="flex flex-col gap-2">
                             {Object.entries(SHIFT_INFO).map(([key, info]) => {
                                 const count = dayCounts[key as keyof typeof dayCounts] || 0;
                                 const isFull = count >= 10;
@@ -315,7 +316,7 @@ export default function AvailabilityCalendar({
                                 // Hide if full AND not currently selected by this user
                                 if (isFull && !isSelected) {
                                     return (
-                                        <div key={key} className="text-xs text-center text-gray-400 py-2 border border-dashed border-gray-200 rounded-md select-none bg-gray-50">
+                                        <div key={key} className="text-xs text-center text-gray-400 py-3 border border-dashed border-gray-200 rounded-md select-none bg-gray-50">
                                             Unavailable
                                         </div>
                                     );
@@ -325,14 +326,15 @@ export default function AvailabilityCalendar({
                                     <button
                                         key={key}
                                         onClick={() => toggleShift(date, key as ShiftType)}
-                                        className={`relative text-xs py-2 px-3 rounded-md transition-all font-medium border ${
+                                        className={`relative text-xs py-2 px-1 rounded-md transition-all font-medium border flex flex-col items-center justify-center gap-1 ${
                                         isSelected
                                             ? `${info.color} border-transparent`
                                             : `bg-white hover:bg-gray-50 text-gray-700 ${isNeeded ? 'border-red-300 ring-1 ring-red-100' : 'border-gray-200'}`
                                         }`}
                                         disabled={isSaving}
                                     >
-                                        {key}
+                                        <span className="font-bold">{key}</span>
+                                        <span className={`text-[10px] ${isSelected ? 'text-white/90' : 'text-gray-500'}`}>{info.time.replace(/[()]/g, '').trim()}</span>
                                         {!isSelected && isNeeded && (
                                             <span className="absolute -top-1 -right-1 block w-2 h-2 bg-red-500 rounded-full animate-pulse" title="High Priority" />
                                         )}
@@ -345,9 +347,16 @@ export default function AvailabilityCalendar({
                     })}
                   </div>
                 </div>
-              ))}
             </div>
           </CardContent>
+          <div className="px-6 pb-6 pt-2">
+            <div className="bg-blue-50 border border-blue-100 rounded-lg p-4 text-sm text-blue-800 flex items-start gap-2">
+                <span className="text-lg">ℹ️</span>
+                <p className="mt-0.5">
+                    <strong>Note:</strong> Adjusting the schedule above will apply the same shift to that day of the week for the entire duration (February 23 to March 30, 2026).
+                </p>
+            </div>
+          </div>
         </Card>
 
         {isSaving && (
